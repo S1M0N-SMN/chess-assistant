@@ -63,12 +63,6 @@ jobs:
                   print("Patched:", f)
           '
 
-      - name: Сборка APK
+            - name: Сборка APK
         run: |
-          buildozer -v android debug
-
-      - name: Выгрузка готового APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ChessAssistant-APK
-          path: bin/*.apk
+          buildozer -v android debug > build_log.txt 2>&1 || (tail -n 60 build_log.txt | grep -v "ENVIRONMENT:" -A 50; grep -B 15 "Command failed:" build_log.txt; exit 1)
