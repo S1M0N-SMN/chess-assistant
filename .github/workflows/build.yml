@@ -26,7 +26,7 @@ jobs:
           gh release download v1.0 -p "stockfish"
           chmod +x stockfish
 
-      - name: Настройка Python и Java 17
+      - name: Настройка Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
@@ -37,19 +37,20 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Установка системных зависимостей
+      - name: Установка системных зависимостей и AIDL
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          sudo apt-get install -y build-essential git zip unzip aidl autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
 
       - name: Установка Buildozer
         run: |
           pip install --upgrade pip
           pip install buildozer cython==0.29.33
 
-      - name: Инициализация и вшивание AccessibilityService в манифест
+      - name: Подготовка SDK и вшивание AccessibilityService
         run: |
-          buildozer android update
+          buildozer android update || true
+          yes | /home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=/home/runner/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-33" || true
           python3 -c '
           import glob
           tmpl_files = glob.glob(".buildozer/android/platform/build-*/dists/*/templates/AndroidManifest.tmpl.xml")
