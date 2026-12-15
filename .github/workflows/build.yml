@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Скачиваем исходники
+        uses: actions/checkout@v4
+
+      - name: Распаковка шаблонов
+        run: |
+          unzip -o templates.zip
+
+      - name: Скачиваем Stockfish из Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download v1.0 -p "stockfish"
+          chmod +x stockfish
+
+      - name: Настройка Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Установка системных зависимостей
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+
+      - name: Установка Buildozer
+        run: |
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.33
+
+      - name: Инициализация и вшивание AccessibilityService в манифест
+        run: |
+          yes | buildozer android update
+          python3 -c '
+          import glob
+          tmpl_files = glob.glob(".buildozer/android/platform/build-*/dists/*/templates/AndroidManifest.tmpl.xml")
+          extra = open("extra_manifest.xml").read()
+          for f in tmpl_files:
+              txt = open(f).read()
+              if "ChessAccessibilityService" not in txt:
+                  txt = txt.replace("</application>", extra + "\n</application>")
+                  open(f, "w").write(txt)
+                  print("Patched:", f)
+          '
+
+      - name: Сборка APK
+        run: |
+          yes | buildozer -v android debug
+
+      - name: Выгрузка готового APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessAssistant-APK
+          path: bin/*.apk
