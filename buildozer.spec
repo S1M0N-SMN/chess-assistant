@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,xml,java
 source.include_patterns = stockfish,templates/*/*,res/*/*,java/*/*/*/*
 version = 1.0
-requirements = python3,kivy,numpy==2.1.3,opencv,chess,pyjnius
+requirements = python3,kivy,numpy,opencv,chess,pyjnius
 orientation = portrait
 fullscreen = 0
 
