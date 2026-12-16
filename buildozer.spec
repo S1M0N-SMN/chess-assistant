@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,xml,java
 source.include_patterns = stockfish,templates/*/*,res/*/*,java/*/*/*/*
 version = 1.0
-requirements = python3,kivy,opencv,numpy,chess,pyjnius
+requirements = python3==3.11.5,kivy==2.3.0,numpy==1.26.4,opencv==4.8.1.78,chess,pyjnius
 orientation = portrait
 fullscreen = 0
 
@@ -23,5 +23,3 @@ android.add_resources = res
 [buildozer]
 log_level = 2
 warn_on_root = 1
-
-
