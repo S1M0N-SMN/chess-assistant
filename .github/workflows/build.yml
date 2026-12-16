@@ -15,9 +15,12 @@ jobs:
       - name: Скачиваем исходники
         uses: actions/checkout@v4
 
-      - name: Распаковка шаблонов
+      - name: Распаковка шаблонов и проверка системных папок
         run: |
           unzip -o templates.zip
+          mkdir -p res/xml java/org/test/chessbot
+          find . -maxdepth 3 -name "accessibility_service_config.xml" -exec cp -n {} res/xml/ \; 2>/dev/null || true
+          find . -maxdepth 5 -name "ChessAccessibilityService.java" -exec cp -n {} java/org/test/chessbot/ \; 2>/dev/null || true
 
       - name: Скачиваем Stockfish из Releases
         env:
