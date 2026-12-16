@@ -6,14 +6,14 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,xml,java
 source.include_patterns = stockfish,templates/*/*,res/*/*,java/*/*/*/*
 version = 1.0
-requirements = python3==3.11.5,kivy==2.3.0,numpy==1.26.4,opencv==4.8.1.78,chess,pyjnius
+requirements = python3,kivy,numpy==2.1.3,opencv,chess,pyjnius
 orientation = portrait
 fullscreen = 0
 
 android.permissions = SYSTEM_ALERT_WINDOW,BIND_ACCESSIBILITY_SERVICE
 android.api = 33
 android.minapi = 26
-android.ndk = 25b
+android.ndk = 26b
 android.build_tools_version = 33.0.2
 android.accept_sdk_license = True
 android.archs = arm64-v8a
