@@ -15,7 +15,6 @@ class LocalChessEngine:
         "wP": "P", "wN": "N", "wB": "B", "wR": "R", "wQ": "Q", "wK": "K",
         "bP": "p", "bN": "n", "bB": "b", "bR": "r", "bQ": "q", "bK": "k",
     }
-    # Отступы внешних рамок с координатами для конкретных игр
     BORDER_OFFSETS = {
         "chess_club": 0.028,
         "chessis": 0.0,
@@ -23,7 +22,7 @@ class LocalChessEngine:
         "chess_heroes": 0.072,
     }
 
-    def __init__(self, on_move_found, on_status_update=None, base_dir="templates", engine_path="./stockfish"):
+    def __init__(self, on_move_found, on_status_update=None, base_dir="templates"):
         self.on_move_found = on_move_found
         self.on_status_update = on_status_update
         self.base_dir = base_dir
@@ -33,24 +32,49 @@ class LocalChessEngine:
         self.lock = threading.Lock()
         self.last_fen = ""
         self.board_box = None
-        self.engine_path = os.path.abspath(engine_path)
         self.uci_engine = None
+        self.engine_path = self._find_android_stockfish()
 
-        self.load_profile(self.current_profile)
-        self._init_local_stockfish()
+        try:
+            self.load_profile(self.current_profile)
+        except Exception as e:
+            if self.on_status_update:
+                Clock.schedule_once(lambda dt: self.on_status_update(f"Ошибка шаблонов: {e}"))
+
+        threading.Thread(target=self._init_local_stockfish, daemon=True).start()
+
+    def _find_android_stockfish(self) -> str:
+        try:
+            from jnius import autoclass
+            PythonActivity = autoclass("org.kivy.android.PythonActivity")
+            context = PythonActivity.mActivity
+            lib_dir = context.getApplicationInfo().nativeLibraryDir
+            so_path = os.path.join(lib_dir, "libstockfish.so")
+            if os.path.exists(so_path):
+                return so_path
+        except Exception:
+            pass
+        return os.path.abspath("./stockfish")
 
     def _init_local_stockfish(self):
         if not os.path.exists(self.engine_path):
+            if self.on_status_update:
+                Clock.schedule_once(lambda dt: self.on_status_update("Движок не найден"))
             return
         try:
-            st = os.stat(self.engine_path)
-            os.chmod(self.engine_path, st.st_mode | stat.S_IEXEC)
+            try:
+                st = os.stat(self.engine_path)
+                os.chmod(self.engine_path, st.st_mode | stat.S_IEXEC)
+            except Exception:
+                pass
             self.uci_engine = chess.engine.SimpleEngine.popen_uci(self.engine_path)
             self.uci_engine.configure({"Threads": 2, "Hash": 32})
+            if self.on_status_update:
+                Clock.schedule_once(lambda dt: self.on_status_update("Готов"))
         except Exception as e:
             self.uci_engine = None
             if self.on_status_update:
-                Clock.schedule_once(lambda dt: self.on_status_update(f"Ошибка движка: {e}"))
+                Clock.schedule_once(lambda dt: self.on_status_update(f"Ошибка: {e}"))
 
     def load_profile(self, profile_name: str):
         self.current_profile = profile_name
@@ -66,7 +90,7 @@ class LocalChessEngine:
                 if img is not None:
                     self.templates[symbol] = img
 
-    def process_screen_bytes(self, image_bytes: bytes, turn: str = "w", depth: int = 12):
+    def process_screen_bytes(self, image_bytes: bytes, turn: str = "w", depth: int = 14):
         if self.lock.locked():
             return
         nparr = np.frombuffer(image_bytes, np.uint8)
@@ -78,32 +102,24 @@ class LocalChessEngine:
                 daemon=True
             ).start()
 
-    def analyze_frame(self, frame, turn: str = "w", depth: int = 12):
+    def analyze_frame(self, frame, turn: str = "w", depth: int = 14):
         with self.lock:
             self.screenshots.append(frame)
             fen = self._recognize_fen(frame, turn=turn)
-
-            if not fen:
-                if self.on_status_update:
-                    msg = f"Нет шаблонов в {self.current_profile}/" if not self.templates else "Доска не найдена"
-                    Clock.schedule_once(lambda dt: self.on_status_update(msg))
+            if not fen or fen == self.last_fen:
                 return
 
-            if fen != self.last_fen:
-                try:
-                    board = chess.Board(fen)
-                    if board.is_valid():
-                        self.last_fen = fen
-                        best_move = self._calculate_local_move(board, depth=depth)
+            try:
+                board = chess.Board(fen)
+                if board.is_valid():
+                    self.last_fen = fen
+                    move_uci, score_str = self._calculate_local_move(board, depth=depth)
+                    if move_uci:
                         Clock.schedule_once(
-                            lambda dt: self.on_move_found(best_move, fen, self.board_box)
+                            lambda dt: self.on_move_found(move_uci, score_str, fen, self.board_box)
                         )
-                    elif self.on_status_update:
-                        Clock.schedule_once(
-                            lambda dt: self.on_status_update("Невалидная позиция (проверьте цвет)")
-                        )
-                except ValueError:
-                    pass
+            except ValueError:
+                pass
 
     def _recognize_fen(self, frame, turn: str = "w") -> str:
         if not self.templates:
@@ -130,7 +146,6 @@ class LocalChessEngine:
         x, y, w, h = best_box
         square = gray[y:y + h, x:x + w]
 
-        # Убираем внешнюю рамку с буквами/цифрами (актуально для Chess Club и Chess Heroes)
         border_pct = self.BORDER_OFFSETS.get(self.current_profile, 0.0)
         b_px = int(w * border_pct)
         board_crop = square[b_px:w - b_px, b_px:w - b_px]
@@ -152,7 +167,7 @@ class LocalChessEngine:
                 cell = board_crop[y1:y2, x1:x2]
 
                 best_piece = None
-                best_score = 0.68  # Оптимизировано под мраморные и текстурированные фигуры
+                best_score = 0.68
 
                 for symbol, template in self.templates.items():
                     resized_tmpl = cv2.resize(template, (cell.shape[1], cell.shape[0]))
@@ -176,29 +191,34 @@ class LocalChessEngine:
 
         return f"{'/'.join(fen_rows)} {turn} KQkq - 0 1"
 
-    def analyze_manual_fen(self, fen: str, depth: int = 12):
+    def analyze_manual_fen(self, fen: str, depth: int = 14):
         threading.Thread(target=self._manual_worker, args=(fen, depth), daemon=True).start()
 
     def _manual_worker(self, fen: str, depth: int):
         try:
             board = chess.Board(fen)
-            best_move = self._calculate_local_move(board, depth)
+            move_uci, score_str = self._calculate_local_move(board, depth)
         except ValueError:
-            best_move = "Некорректный формат FEN"
-        Clock.schedule_once(lambda dt: self.on_move_found(best_move, fen, None))
+            move_uci, score_str = "", "Неверный FEN"
+        Clock.schedule_once(lambda dt: self.on_move_found(move_uci, score_str, fen, None))
 
-    def _calculate_local_move(self, board: chess.Board, depth: int) -> str:
+    def _calculate_local_move(self, board: chess.Board, depth: int):
         if self.uci_engine is None:
             self._init_local_stockfish()
             if self.uci_engine is None:
-                return "Файл stockfish не найден или не ARM64"
+                return "", "Оффлайн"
         try:
             info = self.uci_engine.analyse(board, chess.engine.Limit(depth=depth))
             best_move = info["pv"][0].uci()
-            score = info["score"].relative
-            return f"{best_move} (оценка: {score})"
-        except Exception as e:
-            return f"Ошибка движка: {e}"
+            pov_score = info["score"].white()
+            if pov_score.is_mate():
+                score_str = f"M{pov_score.mate()}"
+            else:
+                cp = pov_score.score() / 100.0
+                score_str = f"{cp:+.2f}"
+            return best_move, score_str
+        except Exception:
+            return "", "Ошибка"
 
     def close(self):
         if self.uci_engine:
@@ -206,4 +226,3 @@ class LocalChessEngine:
                 self.uci_engine.quit()
             except Exception:
                 pass
-
