@@ -70,7 +70,7 @@ jobs:
 
       - name: Сборка APK
         run: |
-          buildozer -v android debug > build_log.txt 2>&1 || (grep -B 20 "Command failed:" build_log.txt; exit 1)
+          buildozer -v android debug > build_log.txt 2>&1 || (grep -E "error:|FAILED|Exception" build_log.txt | tail -n 30; exit 1)
 
       - name: Выгрузка готового APK
         uses: actions/upload-artifact@v4
