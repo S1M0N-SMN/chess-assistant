@@ -22,12 +22,14 @@ jobs:
           find . -maxdepth 3 -name "accessibility_service_config.xml" -exec cp -n {} res/xml/ \; 2>/dev/null || true
           find . -maxdepth 5 -name "ChessAccessibilityService.java" -exec cp -n {} java/org/test/chessbot/ \; 2>/dev/null || true
 
-      - name: Скачиваем Stockfish из Releases
+      - name: Скачиваем Stockfish в nativeLibraryDir
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release download v1.0 -p "stockfish"
-          chmod +x stockfish
+          mkdir -p libs/arm64-v8a
+          cp stockfish libs/arm64-v8a/libstockfish.so
+          chmod +x libs/arm64-v8a/libstockfish.so
 
       - name: Настройка Python
         uses: actions/setup-python@v5
