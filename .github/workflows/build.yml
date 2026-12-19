@@ -29,6 +29,7 @@ jobs:
           gh release download v1.0 -p "stockfish"
           mkdir -p libs/arm64-v8a
           cp stockfish libs/arm64-v8a/libstockfish.so
+          rm -f stockfish
           chmod +x libs/arm64-v8a/libstockfish.so
 
       - name: Настройка Python
@@ -69,8 +70,10 @@ jobs:
           '
 
       - name: Сборка APK
+        env:
+          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g"
         run: |
-          buildozer -v android debug > build_log.txt 2>&1 || (grep -E "error:|FAILED|Exception" build_log.txt | tail -n 30; exit 1)
+          buildozer -v android debug > build_log.txt 2>&1 || (grep -B 15 -A 5 "FAILED" build_log.txt | tail -n 35; exit 1)
 
       - name: Выгрузка готового APK
         uses: actions/upload-artifact@v4
